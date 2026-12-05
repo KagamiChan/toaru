@@ -41,7 +41,7 @@ Edit translations in `messages/`. The Paraglide CLI and Vite plugin both use `pr
 
 ## Production deployment
 
-Cloudflare Workers Builds watches `KagamiChan/toaru` on `main`. It runs `pnpm build` from the repository root, then `pnpm exec wrangler deploy`. The `toaru` Worker serves `toaru.lv0.dev/*`, including fonts, icons and the site verification file from `public/`. Font cache headers are set in `public/_headers`.
+Cloudflare Workers Builds watches `KagamiChan/toaru` on `main`. It runs `pnpm build` from the repository root, then `pnpm exec wrangler deploy`. The `toaru` Worker serves [toaru.lv0.dev](https://toaru.lv0.dev) and [lv0.dev](https://lv0.dev), including fonts, icons and the site verification file from `public/`. Font cache headers are set in `public/_headers`.
 
 Use Wrangler’s dry run to verify the deployment bundle locally.
 
