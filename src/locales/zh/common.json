@@ -6,6 +6,8 @@
   "Parameters": "参数",
   "Scale": "比例",
   "Download": "下载",
+  "Exporting": "正在导出...",
+  "Export failed": "导出失败，请重试。",
   "Open in new tab": "在新标签页中打开",
   "Kagaku": "科学",
   "Majutsu": "魔术",

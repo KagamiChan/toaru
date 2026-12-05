@@ -5,8 +5,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { DownloadIcon, OpenInNewWindowIcon } from "@radix-ui/react-icons";
 import { useForm } from "react-hook-form";
 import { type z } from "zod";
-import { useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 
+import { ToaruPreview } from "~/components/toaru-preview";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -20,8 +21,8 @@ import {
 import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Slider } from "~/components/ui/slider";
+import { exportToaruImage, type ExportDestination } from "~/lib/export-image";
 import { Direction, FormSchema, Format, Preset } from "./form-schema";
-import { Preview, type PreviewHandle } from "./preview";
 import { Trans, useTranslation } from "react-i18next";
 
 const colorLabel = {
@@ -63,13 +64,58 @@ export const Generator = () => {
   });
 
   const [parent] = useAutoAnimate();
-  const preview = useRef<PreviewHandle>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [isPreviewReady, setIsPreviewReady] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const { t } = useTranslation();
+  const values = form.watch();
+
+  const handleExport = useCallback(
+    (destination: ExportDestination) => {
+      const svg = svgRef.current;
+      if (!svg) {
+        setExportError(t("Export failed"));
+        return;
+      }
+
+      setExportError(null);
+      setIsExporting(true);
+
+      void exportToaruImage(svg, {
+        format: values.format,
+        scale: values.scale,
+        destination,
+      })
+        .catch((error: unknown) => {
+          console.error("Failed to export image", error);
+          setExportError(t("Export failed"));
+        })
+        .finally(() => {
+          setIsExporting(false);
+        });
+    },
+    [t, values.format, values.scale],
+  );
 
   return (
     <Form {...form}>
-      <Preview ref={preview} />
+      <ToaruPreview
+        ref={svgRef}
+        config={{
+          preset: values.preset,
+          direction: values.direction,
+          toaru: values.toaru,
+          kagaku: values.kagaku,
+          no: values.no,
+          railgun: values.railgun,
+          nato: values.nato,
+          startColor: values.startColor,
+          stopColor: values.stopColor,
+        }}
+        onReadyChange={setIsPreviewReady}
+      />
       <Card className="sticky bottom-0">
         <CardHeader>
           <CardTitle>{t("Parameters")}</CardTitle>
@@ -243,28 +289,29 @@ export const Generator = () => {
               )}
             />
             <Button
+              disabled={!isPreviewReady || isExporting}
               onClick={(ev) => {
                 ev.preventDefault();
-                void preview.current?.renderToFile({
-                  format: form.watch("format"),
-                  inMemory: false,
-                });
+                handleExport("download");
               }}
             >
-              {t("Download")} <DownloadIcon />
+              {isExporting ? t("Exporting") : t("Download")} <DownloadIcon />
             </Button>
             <Button
               variant="secondary"
+              disabled={!isPreviewReady || isExporting}
               onClick={(ev) => {
                 ev.preventDefault();
-                void preview.current?.renderToFile({
-                  format: form.watch("format"),
-                  inMemory: true,
-                });
+                handleExport("new-tab");
               }}
             >
               {t("Open in new tab")} <OpenInNewWindowIcon />
             </Button>
+            {exportError && (
+              <p role="alert" className="text-sm text-destructive">
+                {exportError}
+              </p>
+            )}
           </form>
         </CardContent>
       </Card>

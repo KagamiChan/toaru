@@ -1,26 +1,14 @@
 "use client";
 import { z } from "zod";
 
-export enum Preset {
-  Kagaku = "kagaku",
-  Majutsu = "majutsu",
-  Custom = "custom",
-}
+import { Direction, Format, Preset } from "~/lib/toaru-options";
 
-export enum Direction {
-  Horizontal = "horizontal",
-  Vertical = "vertical",
-}
-
-export enum Format {
-  PNG = "png",
-  SVG = "svg",
-}
+export { Direction, Format, Preset };
 
 export const FormSchema = z.object({
-  preset: z.nativeEnum(Preset),
-  direction: z.nativeEnum(Direction),
-  format: z.nativeEnum(Format),
+  preset: z.enum([Preset.Kagaku, Preset.Majutsu, Preset.Custom]),
+  direction: z.enum([Direction.Horizontal, Direction.Vertical]),
+  format: z.enum([Format.PNG, Format.SVG]),
   toaru: z.string(),
   kagaku: z.string(),
   no: z.string(),
