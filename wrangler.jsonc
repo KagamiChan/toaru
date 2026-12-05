@@ -4,6 +4,10 @@
   "compatibility_date": "2026-02-24",
   "compatibility_flags": ["nodejs_compat"],
   "main": "./src/server.ts",
+  "routes": [
+    { "pattern": "toaru.lv0.dev", "custom_domain": true },
+    { "pattern": "lv0.dev", "custom_domain": true }
+  ],
   "assets": {
     "html_handling": "none"
   }
