@@ -39,11 +39,11 @@ These commands work from a fresh clone after `pnpm install`:
 
 ```bash
 pnpm typecheck   # recompiles Paraglide, then runs tsc --noEmit
-pnpm lint
+pnpm lint        # recompiles Paraglide, then runs ESLint
 pnpm test
 ```
 
-`src/routeTree.gen.ts` is committed so typechecking works before the first build. `src/paraglide` is generated and ignored by git; both `typecheck` and the Vite plugins regenerate it.
+`src/routeTree.gen.ts` is committed so typechecking works before the first build. `src/paraglide` is generated and ignored by git; `typecheck`, `lint`, and the Vite plugins regenerate it. The standalone `pnpm lint` command therefore works from a clean install without a previously generated `src/paraglide`.
 
 ## Production build and local preview
 
@@ -93,7 +93,7 @@ Behavior:
 
 ## Paraglide configuration
 
-`project.inlang/paraglide.config.js` is the single source of truth. The Vite plugin (`pnpm dev`, `pnpm build`) and the CLI (`pnpm paraglide`, `pnpm typecheck`) both load it.
+`project.inlang/paraglide.config.js` is the single source of truth. The Vite plugin (`pnpm dev`, `pnpm build`) and the CLI (`pnpm paraglide`, `pnpm typecheck`, `pnpm lint`) both load it.
 
 - Output: `src/paraglide` (ignored by git)
 - Output structure: `message-modules`
@@ -101,7 +101,7 @@ Behavior:
 - Strategy: `url` → `cookie` → `preferredLanguage` → `baseLocale`
 - URL patterns: every locale uses a prefix
 
-A clean `pnpm typecheck` compiles Paraglide with the CLI, then typechecks. `vite build` compiles through the Vite plugin. The locale configuration (cookie name, strategy, URL patterns, trailing-slash policy) is identical in both paths; only the bundler-specific `isServer` and `isDevelopment` expressions differ.
+A clean `pnpm typecheck` or `pnpm lint` compiles Paraglide with the CLI first. `vite build` compiles through the Vite plugin. The locale configuration (cookie name, strategy, URL patterns, trailing-slash policy) is identical in both paths; only the bundler-specific `isServer` and `isDevelopment` expressions differ.
 
 ## Static assets and caching
 
@@ -115,6 +115,18 @@ Files in `public/` are served as Workers static assets.
 - `wrangler.jsonc` sets `assets.html_handling: "none"` so `googlebe5c571bd9e149ee.html` and other static HTML files are served at their exact paths instead of being redirected to extensionless URLs.
 - `favicon.svg`, `favicon.png`, and `og.png` are served from `public/` as before.
 
+## Cloudflare deployment target
+
+This repository builds a Cloudflare Worker from `wrangler.jsonc` and `src/server.ts`; it does not build a Cloudflare Pages project. The existing Cloudflare Pages project is an external GitHub integration that uses the legacy `next-on-pages` build. It is not configured by this repository and currently fails with `NEXT_NO_VERSION` because the Next.js build output is no longer produced. Do not use that Pages project for this branch; retire or reconfigure it separately.
+
+For a Cloudflare Workers build, use the repository root and these commands:
+
+- Install command: `pnpm install --frozen-lockfile`
+- Build command: `pnpm build`
+- Deploy command: `pnpm exec wrangler deploy`
+
+Do not pass `--config wrangler.jsonc` to Wrangler; the Cloudflare Vite plugin generates the deployment config. The same build is used for local CLI deployment via `pnpm run deploy`.
+
 ## Scope
 
 This branch covers the framework migration, locale routing, and preserving the existing generator controls, preview, and export behavior. The following remain for PR3:
@@ -124,4 +136,4 @@ This branch covers the framework migration, locale routing, and preserving the e
 - Copying generated images to the clipboard
 - Removing React Hook Form in favor of URL state
 
-The existing GitHub Pages CI is unchanged, and no parallel Cloudflare Workers CI has been added.
+No repository or Cloudflare settings are changed by this branch.
