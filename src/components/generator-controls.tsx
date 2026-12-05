@@ -299,7 +299,7 @@ export const GeneratorControls = () => {
       />
       <Card className="sticky bottom-0 w-full">
         <CardHeader>
-          <CardTitle>{m.parameters()}</CardTitle>
+          <CardTitle role="heading" aria-level={3}>{m.parameters()}</CardTitle>
         </CardHeader>
         <CardContent>
           <form
