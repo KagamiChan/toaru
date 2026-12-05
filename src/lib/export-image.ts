@@ -41,6 +41,39 @@ export function isPopupBlockedError(error: unknown) {
   return error instanceof ToaruExportError && error.code === "popup-blocked";
 }
 
+export type ToaruClipboardErrorCode = "clipboard-unsupported";
+
+export class ToaruClipboardError extends Error {
+  readonly code: ToaruClipboardErrorCode;
+
+  constructor(message: string, code: ToaruClipboardErrorCode) {
+    super(message);
+    this.name = "ToaruClipboardError";
+    this.code = code;
+  }
+}
+
+export function isClipboardUnsupportedError(error: unknown) {
+  return (
+    error instanceof ToaruClipboardError &&
+    error.code === "clipboard-unsupported"
+  );
+}
+
+function supportsPngClipboard() {
+  if (
+    typeof navigator === "undefined" ||
+    typeof navigator.clipboard?.write !== "function" ||
+    typeof ClipboardItem === "undefined"
+  ) {
+    return false;
+  }
+
+  return typeof ClipboardItem.supports !== "function"
+    ? true
+    : ClipboardItem.supports("image/png");
+}
+
 export interface ExportToaruOptions {
   format: Format;
   scale: number;
@@ -234,6 +267,32 @@ export async function renderToaruImage(
     width: prepared.width,
     height: prepared.height,
   };
+}
+
+export function copyToaruPngToClipboard(
+  svg: SVGSVGElement,
+  scale: number,
+): Promise<void> {
+  if (!supportsPngClipboard()) {
+    throw new ToaruClipboardError(
+      "This browser does not support copying PNG images to the clipboard.",
+      "clipboard-unsupported",
+    );
+  }
+
+  // The promise is created during the click gesture and handed to
+  // ClipboardItem without awaiting, which keeps Safari's user-activation
+  // requirements intact while the PNG is rendered asynchronously.
+  const pngPromise = renderToaruImage(svg, { format: "png", scale }).then(
+    (rendered) => rendered.blob,
+  );
+
+  // Mark the rendering promise as observed even if constructing the
+  // ClipboardItem throws before the write consumes it.
+  void pngPromise.catch(() => undefined);
+
+  const item = new ClipboardItem({ "image/png": pngPromise });
+  return navigator.clipboard.write([item]);
 }
 
 export async function exportToaruImage(
