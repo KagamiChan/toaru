@@ -80,9 +80,10 @@ function PreviewSkeleton({ layout }: { layout: ToaruLayout }) {
 export const ToaruPreview = forwardRef<SVGSVGElement, ToaruPreviewProps>(
   function ToaruPreview({ config, onReadyChange }, ref) {
     const [isLoading, setIsLoading] = useState(true);
-    const [outlines, setOutlines] = useState<
-      Record<string, AnalyzedGlyph | null>
-    >({});
+    const [outlineResult, setOutlineResult] = useState<{
+      requests: readonly GlyphOutlineRequest[];
+      glyphs: Record<string, AnalyzedGlyph | null>;
+    }>();
 
     const layout = getToaruLayout(config.direction, config.layout);
     const gradientStops = resolveToaruGradientStops(
@@ -183,7 +184,7 @@ export const ToaruPreview = forwardRef<SVGSVGElement, ToaruPreviewProps>(
       void extractGlyphOutlines(outlineRequests)
         .then((next) => {
           if (!cancelled) {
-            setOutlines(next);
+            setOutlineResult({ requests: outlineRequests, glyphs: next });
           }
         })
         .catch((error: unknown) => {
@@ -206,6 +207,8 @@ export const ToaruPreview = forwardRef<SVGSVGElement, ToaruPreviewProps>(
       : mainFill;
     const isVertical = layout.height > layout.width;
 
+    const outlines =
+      outlineResult?.requests === outlineRequests ? outlineResult.glyphs : {};
     const solved = solveToaruLayout({
       baseLayout: layout,
       layoutStyle: config.layout,
@@ -223,7 +226,7 @@ export const ToaruPreview = forwardRef<SVGSVGElement, ToaruPreviewProps>(
       group: ItemSlotGroup,
       fallbackFills?: readonly string[],
     ) => {
-      const characters = Array.from(value);
+      const characters = group === "no" ? [value] : Array.from(value);
 
       return placements.map((placement, index) => {
         const id = `${group}-${index}`;
