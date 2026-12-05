@@ -91,6 +91,24 @@ Behavior:
 
 `src/server.ts` connects `paraglideMiddleware` to the TanStack Start server entry. TanStack Router owns URL localization through its `rewrite` options, so the middleware receives the original `Request` to avoid redirect loops.
 
+## Generator state and sharing
+
+All generator parameters live in the URL search string instead of React Hook Form state:
+
+- `validateSearch` uses Zod and falls back to defaults for missing or invalid values.
+- The router parses and serializes the query with raw `URLSearchParams`; text stays text, so `""`, `"001"`, `"true"`, and Unicode survive a share round-trip.
+- Values equal to their defaults are omitted, which keeps the shared URL short. Explicitly empty text is kept as `?toaru=`.
+- Editing replaces the current history entry, while refresh, back, and forward restore state from the URL.
+- Text inputs keep an IME-friendly draft. The draft is flushed before sharing or switching language, and reset cancels any pending text commit.
+
+The action row keeps download and new-tab export, and adds:
+
+- Copy share link, which includes the latest text draft.
+- Copy PNG image, which works even when the format selector is set to SVG. The PNG promise is handed to `ClipboardItem` during the click gesture and exposed to the clipboard API as `image/png`.
+- One-click reset, which cancels pending drafts and removes the query string.
+
+Clipboard access requires a secure context (`https` or `localhost`). Browsers that do not support image clipboard writes show a translated failure message instead of silently failing.
+
 ## Paraglide configuration
 
 `project.inlang/paraglide.config.js` is the single source of truth. The Vite plugin (`pnpm dev`, `pnpm build`) and the CLI (`pnpm paraglide`, `pnpm typecheck`, `pnpm lint`) both load it.
@@ -129,11 +147,4 @@ Do not pass `--config wrangler.jsonc` to Wrangler; the Cloudflare Vite plugin ge
 
 ## Scope
 
-This branch covers the framework migration, locale routing, and preserving the existing generator controls, preview, and export behavior. The following remain for PR3:
-
-- Sharing generator state through URL search params
-- Copying share links and resetting the form
-- Copying generated images to the clipboard
-- Removing React Hook Form in favor of URL state
-
-No repository or Cloudflare settings are changed by this branch.
+This branch covers the framework migration, locale routing, URL-backed generator state, sharing, reset, clipboard image copy, and the existing download/new-tab export behavior. No repository or Cloudflare settings are changed by this branch.
