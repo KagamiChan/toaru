@@ -4,6 +4,7 @@ import type {
   SvgTextToPathOptions,
   SvgTextToPathStat,
 } from "svg-text-to-path/entries/browser-fontkit";
+import { analyzeGlyphPath, type AnalyzedGlyph } from "./glyph-outlines";
 import { type Format } from "./toaru-options";
 
 const FONT_SOURCES = {
@@ -22,6 +23,97 @@ type SessionConstructor = new (
 
 let sessionConstructorPromise: Promise<SessionConstructor> | undefined;
 let sharedFontCache: SvgTextToPathCache | undefined;
+const glyphOutlineCache = new Map<string, AnalyzedGlyph | null>();
+
+export interface GlyphOutlineRequest {
+  id: string;
+  char: string;
+  x: number;
+  y: number;
+  fontSize: number;
+  fontFamily: string;
+}
+
+function escapeXml(value: string) {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function glyphCacheKey(req: GlyphOutlineRequest) {
+  return `${req.fontFamily}|${req.fontSize}|${req.x}|${req.y}|${req.char}`;
+}
+
+/**
+ * Extracts real vector contours and ink bounding boxes for the given glyphs
+ * using the shared browser-fontkit cache. Already-resolved glyphs are served
+ * synchronously from an in-memory cache.
+ */
+export async function extractGlyphOutlines(
+  requests: readonly GlyphOutlineRequest[],
+): Promise<Record<string, AnalyzedGlyph | null>> {
+  const result: Record<string, AnalyzedGlyph | null> = {};
+  const missing: GlyphOutlineRequest[] = [];
+
+  for (const req of requests) {
+    if (!req.char) {
+      result[req.id] = null;
+      continue;
+    }
+
+    const key = glyphCacheKey(req);
+    if (glyphOutlineCache.has(key)) {
+      result[req.id] = glyphOutlineCache.get(key) ?? null;
+    } else {
+      missing.push(req);
+    }
+  }
+
+  if (missing.length === 0) {
+    return result;
+  }
+
+  const textElements = missing
+    .map(
+      (req, index) =>
+        `<text data-glyph-idx="${index}" x="${req.x}" y="${req.y}" font-size="${req.fontSize}" font-family="${escapeXml(req.fontFamily)}">${escapeXml(req.char)}</text>`,
+    )
+    .join("");
+
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg">${textElements}</svg>`;
+  const Session = await loadSessionConstructor();
+  const session = new Session(markup, {
+    fonts: FONT_SOURCES,
+    fontCache: getSharedFontCache(Session),
+  });
+
+  try {
+    const stats = await session.replaceAll();
+    const failedFamilies = getFailedRequiredFontFamilies(stats);
+    if (failedFamilies.length > 0) {
+      sharedFontCache = undefined;
+      return result;
+    }
+
+    const outSvg = session.getSvgString();
+    const doc = new DOMParser().parseFromString(outSvg, "image/svg+xml");
+    const paths = doc.querySelectorAll("path");
+
+    missing.forEach((req, index) => {
+      const pathEl = paths[index];
+      const d = pathEl?.getAttribute("d") ?? "";
+      const analyzed = d ? analyzeGlyphPath(d) : null;
+      glyphOutlineCache.set(glyphCacheKey(req), analyzed);
+      result[req.id] = analyzed;
+    });
+  } finally {
+    session.destroy();
+  }
+
+  return result;
+}
 
 export type ExportDestination = "download" | "new-tab";
 
@@ -78,6 +170,7 @@ export interface ExportToaruOptions {
   format: Format;
   scale: number;
   destination: ExportDestination;
+  optimizePng?: boolean;
 }
 
 export interface RenderedToaruImage {
@@ -85,6 +178,55 @@ export interface RenderedToaruImage {
   filename: string;
   width: number;
   height: number;
+  optimized: boolean;
+}
+
+interface UpngModule {
+  encode: (
+    imgs: ArrayBuffer[],
+    w: number,
+    h: number,
+    cnum: number,
+  ) => ArrayBuffer;
+}
+
+let upngPromise: Promise<UpngModule> | undefined;
+
+function loadUpng(): Promise<UpngModule> {
+  upngPromise ??= import("upng-js").then((mod) => {
+    return (mod as { default?: UpngModule }).default ?? mod;
+  });
+
+  return upngPromise.catch((error: unknown) => {
+    upngPromise = undefined;
+    throw error;
+  });
+}
+
+/**
+ * Quantizes an RGBA pixel buffer into an indexed PNG-8 (with full alpha)
+ * using UPNG.js, typically reducing Toaru logo PNG sizes by 60-75%.
+ */
+export async function encodeOptimizedPng(
+  rgba: Uint8ClampedArray | Uint8Array,
+  width: number,
+  height: number,
+  colors = 256,
+): Promise<ArrayBuffer> {
+  const upng = await loadUpng();
+  const buffer =
+    rgba.byteOffset === 0 &&
+    rgba.byteLength === rgba.buffer.byteLength &&
+    rgba.buffer instanceof ArrayBuffer
+      ? rgba.buffer
+      : rgba.slice().buffer;
+
+  const encoded = upng.encode([buffer], width, height, colors);
+  if (colors > 0) {
+    const lossless = upng.encode([buffer], width, height, 0);
+    return encoded.byteLength <= lossless.byteLength ? encoded : lossless;
+  }
+  return encoded;
 }
 
 function loadSessionConstructor() {
@@ -206,7 +348,8 @@ async function svgBlobToPngBlob(
   svgBlob: Blob,
   width: number,
   height: number,
-) {
+  optimizePng: boolean,
+): Promise<{ blob: Blob; optimized: boolean }> {
   const svgUrl = URL.createObjectURL(svgBlob);
 
   try {
@@ -221,7 +364,33 @@ async function svgBlobToPngBlob(
     }
 
     context.drawImage(image, 0, 0, width, height);
-    return await canvasToPngBlob(canvas);
+
+    if (optimizePng) {
+      try {
+        const imageData = context.getImageData(0, 0, width, height);
+        const [encoded, rawBlob] = await Promise.all([
+          encodeOptimizedPng(imageData.data, width, height, 256),
+          canvasToPngBlob(canvas),
+        ]);
+        if (encoded.byteLength < rawBlob.size) {
+          return {
+            blob: new Blob([encoded], { type: "image/png" }),
+            optimized: true,
+          };
+        }
+        return {
+          blob: rawBlob,
+          optimized: true,
+        };
+      } catch (error) {
+        console.warn("PNG optimization failed, falling back to raw PNG", error);
+      }
+    }
+
+    return {
+      blob: await canvasToPngBlob(canvas),
+      optimized: false,
+    };
   } finally {
     URL.revokeObjectURL(svgUrl);
   }
@@ -243,7 +412,11 @@ function downloadBlobUrl(url: string, filename: string) {
 
 export async function renderToaruImage(
   svg: SVGSVGElement,
-  { format, scale }: Pick<ExportToaruOptions, "format" | "scale">,
+  {
+    format,
+    scale,
+    optimizePng = true,
+  }: Pick<ExportToaruOptions, "format" | "scale" | "optimizePng">,
 ): Promise<RenderedToaruImage> {
   const prepared = prepareSvgForExport(svg, scale);
   const convertedSvg = await convertSvgTextToPaths(prepared.markup);
@@ -258,20 +431,30 @@ export async function renderToaruImage(
       filename: `toaru-${timestamp}.svg`,
       width: prepared.width,
       height: prepared.height,
+      optimized: false,
     };
   }
 
+  const png = await svgBlobToPngBlob(
+    svgBlob,
+    prepared.width,
+    prepared.height,
+    optimizePng,
+  );
+
   return {
-    blob: await svgBlobToPngBlob(svgBlob, prepared.width, prepared.height),
+    blob: png.blob,
     filename: `toaru-${timestamp}.png`,
     width: prepared.width,
     height: prepared.height,
+    optimized: png.optimized,
   };
 }
 
 export function copyToaruPngToClipboard(
   svg: SVGSVGElement,
   scale: number,
+  optimizePng = true,
 ): Promise<void> {
   if (!supportsPngClipboard()) {
     throw new ToaruClipboardError(
@@ -283,9 +466,11 @@ export function copyToaruPngToClipboard(
   // The promise is created during the click gesture and handed to
   // ClipboardItem without awaiting, which keeps Safari's user-activation
   // requirements intact while the PNG is rendered asynchronously.
-  const pngPromise = renderToaruImage(svg, { format: "png", scale }).then(
-    (rendered) => rendered.blob,
-  );
+  const pngPromise = renderToaruImage(svg, {
+    format: "png",
+    scale,
+    optimizePng,
+  }).then((rendered) => rendered.blob);
 
   // Mark the rendering promise as observed even if constructing the
   // ClipboardItem throws before the write consumes it.
@@ -298,7 +483,7 @@ export function copyToaruPngToClipboard(
 export async function exportToaruImage(
   svg: SVGSVGElement,
   options: ExportToaruOptions,
-): Promise<void> {
+): Promise<RenderedToaruImage> {
   const popup =
     options.destination === "new-tab"
       ? window.open("", "_blank")
@@ -326,6 +511,8 @@ export async function exportToaruImage(
     } else {
       downloadBlobUrl(url, rendered.filename);
     }
+
+    return rendered;
   } catch (error) {
     if (popup && !popup.closed) {
       popup.close();

@@ -1,6 +1,12 @@
 import { z } from "zod";
 
-import { Direction, Format, Preset } from "./toaru-options";
+import {
+  Direction,
+  Format,
+  HighlightBox,
+  LayoutStyle,
+  Preset,
+} from "./toaru-options";
 
 export const TEXT_FIELDS = [
   "toaru",
@@ -28,11 +34,30 @@ const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 export const generatorSearchSchema = z.object({
   preset: z
-    .enum([Preset.Kagaku, Preset.Majutsu, Preset.Custom])
+    .enum([
+      Preset.Kagaku,
+      Preset.Majutsu,
+      Preset.Accelerator,
+      Preset.Item,
+      Preset.MentalOut,
+      Preset.Custom,
+    ])
     .catch(Preset.Kagaku),
   direction: z
     .enum([Direction.Horizontal, Direction.Vertical])
     .catch(Direction.Horizontal),
+  layout: z
+    .enum([LayoutStyle.Railgun, LayoutStyle.Accelerator, LayoutStyle.Item])
+    .catch(LayoutStyle.Railgun),
+  box: z
+    .enum([
+      HighlightBox.First,
+      HighlightBox.Second,
+      HighlightBox.Third,
+      HighlightBox.Fourth,
+      HighlightBox.None,
+    ])
+    .catch(HighlightBox.First),
   format: z.enum([Format.PNG, Format.SVG]).catch(Format.PNG),
   toaru: z.string().catch(TEXT_DEFAULTS.toaru),
   kagaku: z.string().catch(TEXT_DEFAULTS.kagaku),
@@ -56,6 +81,8 @@ export type GeneratorSearch = z.infer<typeof generatorSearchSchema>;
 export const GENERATOR_DEFAULTS = {
   preset: Preset.Kagaku,
   direction: Direction.Horizontal,
+  layout: LayoutStyle.Railgun,
+  box: HighlightBox.First,
   format: Format.PNG,
   ...TEXT_DEFAULTS,
   scale: DEFAULT_SCALE,
@@ -71,6 +98,8 @@ const SEARCH_KEYS = [
   "nato",
   "preset",
   "direction",
+  "layout",
+  "box",
   "format",
   "scale",
   "startColor",

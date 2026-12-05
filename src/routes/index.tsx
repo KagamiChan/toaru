@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Footer } from "~/components/footer";
 import { GeneratorControls } from "~/components/generator-controls";
 import { GeneratorStateProvider } from "~/components/generator-state";
-import { LanguageSelect } from "~/components/language-select";
+import { Header } from "~/components/header";
 import { generatorSearchSchema } from "~/lib/generator-schema";
 
 export const Route = createFileRoute("/")({
@@ -14,11 +14,13 @@ export const Route = createFileRoute("/")({
 function HomePage() {
   return (
     <GeneratorStateProvider>
-      <main className="flex min-h-screen flex-col items-center">
-        <GeneratorControls />
-        <LanguageSelect />
+      <div className="bg-academy-grid flex min-h-screen flex-col">
+        <Header />
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <GeneratorControls />
+        </main>
         <Footer />
-      </main>
+      </div>
     </GeneratorStateProvider>
   );
 }
