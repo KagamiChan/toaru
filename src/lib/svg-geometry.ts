@@ -1,5 +1,3 @@
-import { type HighlightRect } from "./glyph-layout";
-
 export interface PathBBox {
   x: number;
   y: number;
@@ -61,17 +59,227 @@ interface Point {
   y: number;
 }
 
-function samplePathPoints(pathD: string): Point[] {
-  const tokens = pathD.match(TOKEN_RE);
-  if (!tokens) return [];
+/**
+ * Visitor dispatched by {@link walkSvgPathCommands}. Every callback receives
+ * absolute canvas coordinates and retains the original parser's quirks:
+ * `S/s` are handled as quadratic curves (using their first control point) and
+ * `A/a` are flattened to a straight line to the endpoint.
+ */
+export interface SvgPathVisitor {
+  moveTo?: (x: number, y: number) => void;
+  lineTo?: (x0: number, y0: number, x1: number, y1: number) => void;
+  cubicTo?: (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    x3: number,
+    y3: number,
+  ) => void;
+  quadTo?: (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+  ) => void;
+  closePath?: (x0: number, y0: number, x1: number, y1: number) => void;
+}
 
-  const points: Point[] = [];
+/**
+ * Single SVG path command state machine shared by every geometry observer.
+ * Parses all absolute/relative commands, implicit coordinate continuations and
+ * multiple subpaths while leaving the actual measurement to the visitor.
+ */
+export function walkSvgPathCommands(
+  pathD: string,
+  visitor: SvgPathVisitor,
+): void {
+  const tokens = pathD.match(TOKEN_RE);
+  if (!tokens) return;
+
   let cx = 0;
   let cy = 0;
   let sx = 0;
   let sy = 0;
   let cmd = "";
   let i = 0;
+
+  const nextNum = () => {
+    const val = Number(tokens[i++]);
+    return Number.isFinite(val) ? val : 0;
+  };
+
+  while (i < tokens.length) {
+    const tok = tokens[i]!;
+    if (/^[a-zA-Z]$/.test(tok)) {
+      cmd = tok;
+      i++;
+      if (cmd === "Z" || cmd === "z") {
+        visitor.closePath?.(cx, cy, sx, sy);
+        cx = sx;
+        cy = sy;
+        continue;
+      }
+    }
+
+    switch (cmd) {
+      case "M": {
+        cx = nextNum();
+        cy = nextNum();
+        sx = cx;
+        sy = cy;
+        visitor.moveTo?.(cx, cy);
+        cmd = "L";
+        break;
+      }
+      case "m": {
+        cx += nextNum();
+        cy += nextNum();
+        sx = cx;
+        sy = cy;
+        visitor.moveTo?.(cx, cy);
+        cmd = "l";
+        break;
+      }
+      case "L": {
+        const nx = nextNum();
+        const ny = nextNum();
+        visitor.lineTo?.(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "l": {
+        const nx = cx + nextNum();
+        const ny = cy + nextNum();
+        visitor.lineTo?.(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "H": {
+        const nx = nextNum();
+        visitor.lineTo?.(cx, cy, nx, cy);
+        cx = nx;
+        break;
+      }
+      case "h": {
+        const nx = cx + nextNum();
+        visitor.lineTo?.(cx, cy, nx, cy);
+        cx = nx;
+        break;
+      }
+      case "V": {
+        const ny = nextNum();
+        visitor.lineTo?.(cx, cy, cx, ny);
+        cy = ny;
+        break;
+      }
+      case "v": {
+        const ny = cy + nextNum();
+        visitor.lineTo?.(cx, cy, cx, ny);
+        cy = ny;
+        break;
+      }
+      case "C": {
+        const x1 = nextNum();
+        const y1 = nextNum();
+        const x2 = nextNum();
+        const y2 = nextNum();
+        const nx = nextNum();
+        const ny = nextNum();
+        visitor.cubicTo?.(cx, cy, x1, y1, x2, y2, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "c": {
+        const x1 = cx + nextNum();
+        const y1 = cy + nextNum();
+        const x2 = cx + nextNum();
+        const y2 = cy + nextNum();
+        const nx = cx + nextNum();
+        const ny = cy + nextNum();
+        visitor.cubicTo?.(cx, cy, x1, y1, x2, y2, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "S":
+      case "Q": {
+        const x1 = nextNum();
+        const y1 = nextNum();
+        const nx = nextNum();
+        const ny = nextNum();
+        visitor.quadTo?.(cx, cy, x1, y1, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "s":
+      case "q": {
+        const x1 = cx + nextNum();
+        const y1 = cy + nextNum();
+        const nx = cx + nextNum();
+        const ny = cy + nextNum();
+        visitor.quadTo?.(cx, cy, x1, y1, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "T": {
+        const nx = nextNum();
+        const ny = nextNum();
+        visitor.lineTo?.(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "t": {
+        const nx = cx + nextNum();
+        const ny = cy + nextNum();
+        visitor.lineTo?.(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "A": {
+        // rx, ry, x-axis-rotation, large-arc-flag, sweep-flag, x, y
+        i += 5;
+        const nx = nextNum();
+        const ny = nextNum();
+        visitor.lineTo?.(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      case "a": {
+        i += 5;
+        const nx = cx + nextNum();
+        const ny = cy + nextNum();
+        visitor.lineTo?.(cx, cy, nx, ny);
+        cx = nx;
+        cy = ny;
+        break;
+      }
+      default: {
+        i++;
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * Samples points along the flattened path. Curves keep the original adaptive
+ * sampling steps so profile bins stay byte-for-byte compatible.
+ */
+function samplePathPoints(pathD: string): Point[] {
+  const points: Point[] = [];
 
   const pushLine = (x0: number, y0: number, x1: number, y1: number) => {
     const dist = Math.hypot(x1 - x0, y1 - y0);
@@ -96,7 +304,10 @@ function samplePathPoints(pathD: string): Point[] {
       Math.hypot(x1 - x0, y1 - y0) +
       Math.hypot(x2 - x1, y2 - y1) +
       Math.hypot(x3 - x2, y3 - y2);
-    const steps = Math.max(4, Math.min(24, Math.ceil(approxLen / (PROFILE_STEP * 1.5))));
+    const steps = Math.max(
+      4,
+      Math.min(24, Math.ceil(approxLen / (PROFILE_STEP * 1.5))),
+    );
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
       const mt = 1 - t;
@@ -124,7 +335,10 @@ function samplePathPoints(pathD: string): Point[] {
   ) => {
     const approxLen =
       Math.hypot(x1 - x0, y1 - y0) + Math.hypot(x2 - x1, y2 - y1);
-    const steps = Math.max(3, Math.min(18, Math.ceil(approxLen / (PROFILE_STEP * 1.5))));
+    const steps = Math.max(
+      3,
+      Math.min(18, Math.ceil(approxLen / (PROFILE_STEP * 1.5))),
+    );
     for (let s = 0; s <= steps; s++) {
       const t = s / steps;
       const mt = 1 - t;
@@ -134,169 +348,15 @@ function samplePathPoints(pathD: string): Point[] {
     }
   };
 
-  const nextNum = () => {
-    const val = Number(tokens[i++]);
-    return Number.isFinite(val) ? val : 0;
-  };
-
-  while (i < tokens.length) {
-    const tok = tokens[i]!;
-    if (/^[a-zA-Z]$/.test(tok)) {
-      cmd = tok;
-      i++;
-      if (cmd === "Z" || cmd === "z") {
-        pushLine(cx, cy, sx, sy);
-        cx = sx;
-        cy = sy;
-        continue;
-      }
-    }
-
-    switch (cmd) {
-      case "M": {
-        cx = nextNum();
-        cy = nextNum();
-        sx = cx;
-        sy = cy;
-        points.push({ x: cx, y: cy });
-        cmd = "L";
-        break;
-      }
-      case "m": {
-        cx += nextNum();
-        cy += nextNum();
-        sx = cx;
-        sy = cy;
-        points.push({ x: cx, y: cy });
-        cmd = "l";
-        break;
-      }
-      case "L": {
-        const nx = nextNum();
-        const ny = nextNum();
-        pushLine(cx, cy, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "l": {
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
-        pushLine(cx, cy, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "H": {
-        const nx = nextNum();
-        pushLine(cx, cy, nx, cy);
-        cx = nx;
-        break;
-      }
-      case "h": {
-        const nx = cx + nextNum();
-        pushLine(cx, cy, nx, cy);
-        cx = nx;
-        break;
-      }
-      case "V": {
-        const ny = nextNum();
-        pushLine(cx, cy, cx, ny);
-        cy = ny;
-        break;
-      }
-      case "v": {
-        const ny = cy + nextNum();
-        pushLine(cx, cy, cx, ny);
-        cy = ny;
-        break;
-      }
-      case "C": {
-        const x1 = nextNum();
-        const y1 = nextNum();
-        const x2 = nextNum();
-        const y2 = nextNum();
-        const nx = nextNum();
-        const ny = nextNum();
-        pushCubic(cx, cy, x1, y1, x2, y2, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "c": {
-        const x1 = cx + nextNum();
-        const y1 = cy + nextNum();
-        const x2 = cx + nextNum();
-        const y2 = cy + nextNum();
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
-        pushCubic(cx, cy, x1, y1, x2, y2, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "S":
-      case "Q": {
-        const x1 = nextNum();
-        const y1 = nextNum();
-        const nx = nextNum();
-        const ny = nextNum();
-        pushQuad(cx, cy, x1, y1, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "s":
-      case "q": {
-        const x1 = cx + nextNum();
-        const y1 = cy + nextNum();
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
-        pushQuad(cx, cy, x1, y1, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "T": {
-        const nx = nextNum();
-        const ny = nextNum();
-        pushLine(cx, cy, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "t": {
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
-        pushLine(cx, cy, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "A": {
-        i += 5;
-        const nx = nextNum();
-        const ny = nextNum();
-        pushLine(cx, cy, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      case "a": {
-        i += 5;
-        const nx = cx + nextNum();
-        const ny = cy + nextNum();
-        pushLine(cx, cy, nx, ny);
-        cx = nx;
-        cy = ny;
-        break;
-      }
-      default: {
-        i++;
-        break;
-      }
-    }
-  }
+  walkSvgPathCommands(pathD, {
+    moveTo: (x, y) => {
+      points.push({ x, y });
+    },
+    lineTo: pushLine,
+    cubicTo: pushCubic,
+    quadTo: pushQuad,
+    closePath: pushLine,
+  });
 
   return points;
 }
@@ -366,21 +426,15 @@ function buildPathProfiles(pathD: string, bbox: PathBBox): GlyphProfiles {
   };
 }
 
+/**
+ * Ink bounding box using the original contour semantics: Bézier control points
+ * and endpoints participate, so `M0 0 Q50 100 100 0` keeps a 100px height.
+ */
 function computeSubpathBBox(subpathD: string): PathBBox | null {
-  const tokens = subpathD.match(TOKEN_RE);
-  if (!tokens) return null;
-
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
-
-  let cx = 0;
-  let cy = 0;
-  let sx = 0;
-  let sy = 0;
-  let cmd = "";
-  let i = 0;
 
   const record = (x: number, y: number) => {
     if (x < minX) minX = x;
@@ -389,151 +443,21 @@ function computeSubpathBBox(subpathD: string): PathBBox | null {
     if (y > maxY) maxY = y;
   };
 
-  const nextNum = () => {
-    const val = Number(tokens[i++]);
-    return Number.isFinite(val) ? val : 0;
-  };
-
-  while (i < tokens.length) {
-    const tok = tokens[i]!;
-    if (/^[a-zA-Z]$/.test(tok)) {
-      cmd = tok;
-      i++;
-      if (cmd === "Z" || cmd === "z") {
-        cx = sx;
-        cy = sy;
-        continue;
-      }
-    }
-
-    switch (cmd) {
-      case "M": {
-        cx = nextNum();
-        cy = nextNum();
-        sx = cx;
-        sy = cy;
-        record(cx, cy);
-        cmd = "L";
-        break;
-      }
-      case "m": {
-        cx += nextNum();
-        cy += nextNum();
-        sx = cx;
-        sy = cy;
-        record(cx, cy);
-        cmd = "l";
-        break;
-      }
-      case "L": {
-        cx = nextNum();
-        cy = nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "l": {
-        cx += nextNum();
-        cy += nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "H": {
-        cx = nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "h": {
-        cx += nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "V": {
-        cy = nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "v": {
-        cy += nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "C": {
-        const x1 = nextNum();
-        const y1 = nextNum();
-        const x2 = nextNum();
-        const y2 = nextNum();
-        cx = nextNum();
-        cy = nextNum();
-        record(x1, y1);
-        record(x2, y2);
-        record(cx, cy);
-        break;
-      }
-      case "c": {
-        const x1 = cx + nextNum();
-        const y1 = cy + nextNum();
-        const x2 = cx + nextNum();
-        const y2 = cy + nextNum();
-        cx += nextNum();
-        cy += nextNum();
-        record(x1, y1);
-        record(x2, y2);
-        record(cx, cy);
-        break;
-      }
-      case "S":
-      case "Q": {
-        const x1 = nextNum();
-        const y1 = nextNum();
-        cx = nextNum();
-        cy = nextNum();
-        record(x1, y1);
-        record(cx, cy);
-        break;
-      }
-      case "s":
-      case "q": {
-        const x1 = cx + nextNum();
-        const y1 = cy + nextNum();
-        cx += nextNum();
-        cy += nextNum();
-        record(x1, y1);
-        record(cx, cy);
-        break;
-      }
-      case "T": {
-        cx = nextNum();
-        cy = nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "t": {
-        cx += nextNum();
-        cy += nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "A": {
-        // rx, ry, x-axis-rotation, large-arc-flag, sweep-flag, x, y
-        i += 5;
-        cx = nextNum();
-        cy = nextNum();
-        record(cx, cy);
-        break;
-      }
-      case "a": {
-        i += 5;
-        cx += nextNum();
-        cy += nextNum();
-        record(cx, cy);
-        break;
-      }
-      default: {
-        i++;
-        break;
-      }
-    }
-  }
+  walkSvgPathCommands(subpathD, {
+    moveTo: record,
+    lineTo: (_x0, _y0, x1, y1) => {
+      record(x1, y1);
+    },
+    cubicTo: (_x0, _y0, x1, y1, x2, y2, x3, y3) => {
+      record(x1, y1);
+      record(x2, y2);
+      record(x3, y3);
+    },
+    quadTo: (_x0, _y0, x1, y1, x2, y2) => {
+      record(x1, y1);
+      record(x2, y2);
+    },
+  });
 
   if (!Number.isFinite(minX)) return null;
 
@@ -615,7 +539,10 @@ export function analyzeGlyphPath(pathD: string): AnalyzedGlyph | null {
     // this subpath (a counter/hole such as inside 日, 口, の, 女).
     let parent: RawSubpath | undefined;
     for (const outer of merged) {
-      if (outer.area > candidate.area * 1.05 && containsBBox(outer.bbox, candidate.bbox)) {
+      if (
+        outer.area > candidate.area * 1.05 &&
+        containsBBox(outer.bbox, candidate.bbox)
+      ) {
         if (!parent || outer.area < parent.area) {
           parent = outer;
         }
@@ -655,138 +582,110 @@ export function analyzeGlyphPath(pathD: string): AnalyzedGlyph | null {
 
 /**
  * Fits a crisp square highlight box around a glyph's true ink bounding box,
- * keeping it optically centered and clamped inside the SVG canvas.
+ * keeping it optically centered. Canvas fitting is handled separately by the
+ * layout solver's `fitToCanvasViewBox`.
  */
-export function fitHighlightSquare(
+export function computeHighlightSquareBox(
   inkBBox: PathBBox,
   fontSize: number,
-  canvasWidth: number,
-  canvasHeight: number,
-): HighlightRect {
+): PathBBox {
   const padding = Math.round(fontSize * 0.08);
-  const minSize = Math.max(fontSize, Math.ceil(Math.max(inkBBox.width, inkBBox.height) + padding));
-  const size = Math.min(minSize, canvasWidth, canvasHeight);
+  const size = Math.max(
+    fontSize,
+    Math.ceil(Math.max(inkBBox.width, inkBBox.height) + padding),
+  );
 
   const centerX = inkBBox.x + inkBBox.width / 2;
   const centerY = inkBBox.y + inkBBox.height / 2;
 
-  const x = Math.max(0, Math.min(canvasWidth - size, Math.round(centerX - size / 2)));
-  const y = Math.max(0, Math.min(canvasHeight - size, Math.round(centerY - size / 2)));
-
-  return { x, y, width: size, height: size };
+  return {
+    x: Math.round(centerX - size / 2),
+    y: Math.round(centerY - size / 2),
+    width: size,
+    height: size,
+  };
 }
 
-export const ITEM_COLORS = {
-  cyan: "#00D6CC",
-  violet: "#7670A9",
-  magenta: "#FF14B1",
-  pink: "#F74DBC",
-  lime: "#3CF200",
-} as const;
+export type ClearanceAxis = "horizontal" | "vertical";
 
-export type ItemSlotGroup = "toaru" | "kagaku" | "no" | "railgun";
+/** Minimal body accepted by the shared scanline clearance kernel. */
+export interface ClearanceBody {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  dx: number;
+  dy: number;
+  profiles: GlyphProfiles;
+}
 
 /**
- * Assigns algorithmic, stroke-aware fills to each component of a glyph in the
- * Item preset:
- * - Un-sliced zones (`kagaku`, `no`, `toaru[2]`) stay smooth gradient / solid.
- * - Multi-stroke glyphs receive whole-stroke color assignments (no mid-stroke
- *   chopping).
- * - Single-stroke glyphs fall back to a unified angled hard-cut gradient.
+ * Axis-agnostic scanline clearance kernel. Returns the minimum non-negative
+ * shift needed for `second` to clear `first` along the sweep axis, preserving
+ * the cross-axis AABB rejection, bin mapping and `±gap` dilation exactly.
  */
-export function assignItemComponentFills(
-  glyph: AnalyzedGlyph,
-  group: ItemSlotGroup,
-  slotIndex: number,
-): readonly string[] {
-  const { components } = glyph;
+export function computeProfileClearance(
+  first: ClearanceBody,
+  second: ClearanceBody,
+  gap: number,
+  axis: ClearanceAxis,
+): number {
+  const firstCross = axis === "horizontal" ? first.y : first.x;
+  const firstCrossSize = axis === "horizontal" ? first.height : first.width;
+  const secondCross = axis === "horizontal" ? second.y : second.x;
+  const secondCrossSize = axis === "horizontal" ? second.height : second.width;
 
-  if (group === "kagaku") {
-    const fill = slotIndex === 0 ? "url(#toaru-item-an)" : "url(#toaru-item-bu)";
-    return components.map(() => fill);
+  // Quick cross-axis AABB reject.
+  if (
+    secondCross + secondCrossSize + gap < firstCross ||
+    secondCross - gap > firstCross + firstCrossSize
+  ) {
+    return 0;
   }
 
-  if (group === "no") {
-    return components.map(() => "url(#toaru-item-no)");
-  }
+  const firstProfile =
+    axis === "horizontal" ? first.profiles.horizontal : first.profiles.vertical;
+  const secondProfile =
+    axis === "horizontal"
+      ? second.profiles.horizontal
+      : second.profiles.vertical;
 
-  if (group === "toaru") {
-    if (slotIndex === 2) {
-      return components.map(() => ITEM_COLORS.magenta);
-    }
+  const firstAlongOffset = axis === "horizontal" ? first.dx : first.dy;
+  const secondAlongOffset = axis === "horizontal" ? second.dx : second.dy;
+  const firstCrossOffset = axis === "horizontal" ? first.dy : first.dx;
+  const secondCrossOffset = axis === "horizontal" ? second.dy : second.dx;
 
-    if (slotIndex === 0) {
-      if (components.length >= 2) {
-        return components.map((comp) =>
-          comp.nx < 0.48 && comp.ny < 0.55
-            ? ITEM_COLORS.magenta
-            : ITEM_COLORS.cyan,
-        );
+  const step = secondProfile.step;
+  const padBins = Math.ceil(gap / step);
+
+  let needed = 0;
+
+  for (let si = 0; si < secondProfile.min.length; si++) {
+    const secondMin = secondProfile.min[si]!;
+    if (!Number.isFinite(secondMin)) continue;
+
+    const worldCross = secondProfile.origin + si * step + secondCrossOffset;
+    const firstCenterBin = Math.round(
+      (worldCross - firstCrossOffset - firstProfile.origin) / step,
+    );
+    const firstStart = Math.max(0, firstCenterBin - padBins);
+    const firstEnd = Math.min(
+      firstProfile.max.length - 1,
+      firstCenterBin + padBins,
+    );
+
+    for (let fi = firstStart; fi <= firstEnd; fi++) {
+      const firstMax = firstProfile.max[fi]!;
+      if (!Number.isFinite(firstMax)) continue;
+
+      const firstEdge = firstMax + firstAlongOffset;
+      const secondEdge = secondMin + secondAlongOffset;
+      const push = firstEdge + gap - secondEdge;
+      if (push > needed) {
+        needed = push;
       }
-      return ["url(#toaru-item-to)"];
     }
-
-    // slotIndex === 1 (あ)
-    if (components.length >= 2) {
-      return components.map((comp) =>
-        comp.ny < 0.36 ? ITEM_COLORS.cyan : "url(#toaru-item-a-base)",
-      );
-    }
-    return ["url(#toaru-item-a)"];
   }
 
-  // group === "railgun" (少女共棲)
-  if (components.length === 1) {
-    // Single connected component (e.g. 女): unified -32deg diagonal hard cut
-    return [
-      slotIndex % 2 === 1
-        ? "url(#toaru-item-single-tl)"
-        : "url(#toaru-item-single-bl)",
-    ];
-  }
-
-  // Multi-component glyph (e.g. 少, 共, most kanji): whole-stroke assignment!
-  const maxArea = Math.max(...components.map((c) => c.area));
-
-  // Identify at most one restrained pink accent stroke on the upper-right
-  // (e.g. the right dot of 少) for the leading glyph when it has >= 3 strokes.
-  let pinkAccentIdx = -1;
-  if (slotIndex === 0 && components.length >= 3) {
-    let bestScore = -1;
-    components.forEach((comp, idx) => {
-      if (comp.nx > 0.62 && comp.ny < 0.65 && comp.area < maxArea * 0.55) {
-        const score = comp.nx - comp.ny * 0.4;
-        if (score > bestScore) {
-          bestScore = score;
-          pinkAccentIdx = idx;
-        }
-      }
-    });
-  }
-
-  return components.map((comp, idx) => {
-    if (idx === pinkAccentIdx) {
-      return ITEM_COLORS.pink;
-    }
-
-    if (slotIndex === 0) {
-      // Leading glyph (e.g. 少): keep left-most smaller stroke violet,
-      // central/lower sweeping strokes electric cyan.
-      const isLeftMinorStroke =
-        comp.nx < 0.32 && comp.ny > 0.25 && comp.area < maxArea * 0.55;
-      return isLeftMinorStroke ? ITEM_COLORS.violet : ITEM_COLORS.cyan;
-    }
-
-    if (slotIndex === 1) {
-      // Second glyph: upper-left stroke(s) cyan, rest violet
-      return comp.nx < 0.52 && comp.ny < 0.55
-        ? ITEM_COLORS.cyan
-        : ITEM_COLORS.violet;
-    }
-
-    // Third / fourth glyph (e.g. 共): lower-left stroke(s) cyan, rest violet
-    return comp.nx < 0.52 && comp.ny > 0.48
-      ? ITEM_COLORS.cyan
-      : ITEM_COLORS.violet;
-  });
+  return needed;
 }

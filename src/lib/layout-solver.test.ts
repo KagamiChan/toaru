@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { horizontalLayout, verticalLayout } from "./glyph-layout";
-import { analyzeGlyphPath } from "./glyph-outlines";
+import { analyzeGlyphPath } from "./svg-geometry";
 import { solveToaruLayout } from "./layout-solver";
 import { LayoutStyle } from "./toaru-options";
 
