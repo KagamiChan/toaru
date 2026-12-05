@@ -1,14 +1,17 @@
-import { type Format } from "./toaru-options";
 import type Session from "svg-text-to-path/entries/browser-fontkit";
 import type {
   SvgTextToPathCache,
   SvgTextToPathOptions,
+  SvgTextToPathStat,
 } from "svg-text-to-path/entries/browser-fontkit";
+import { type Format } from "./toaru-options";
 
 const FONT_SOURCES = {
   "Noto Serif Local": { source: "/NotoSerifJP-Bold.otf" },
   "Noto Sans Local": { source: "/NotoSansJP-SemiBold.ttf" },
 } as const;
+
+const REQUIRED_FONT_FAMILIES = new Set(Object.keys(FONT_SOURCES));
 
 const REVOKE_DELAY_MS = 60_000;
 
@@ -21,6 +24,22 @@ let sessionConstructorPromise: Promise<SessionConstructor> | undefined;
 let sharedFontCache: SvgTextToPathCache | undefined;
 
 export type ExportDestination = "download" | "new-tab";
+
+export type ToaruExportErrorCode = "popup-blocked" | "font-load-failed";
+
+export class ToaruExportError extends Error {
+  readonly code: ToaruExportErrorCode;
+
+  constructor(message: string, code: ToaruExportErrorCode) {
+    super(message);
+    this.name = "ToaruExportError";
+    this.code = code;
+  }
+}
+
+export function isPopupBlockedError(error: unknown) {
+  return error instanceof ToaruExportError && error.code === "popup-blocked";
+}
 
 export interface ExportToaruOptions {
   format: Format;
@@ -89,6 +108,17 @@ function prepareSvgForExport(svg: SVGSVGElement, scale: number) {
   };
 }
 
+function getFailedRequiredFontFamilies(stats: SvgTextToPathStat) {
+  const failedFamilies = new Set([
+    ...stats.missed,
+    ...stats.errors.map((error) => error.family),
+  ]);
+
+  return [...REQUIRED_FONT_FAMILIES].filter((family) =>
+    failedFamilies.has(family),
+  );
+}
+
 async function convertSvgTextToPaths(svgMarkup: string) {
   const Session = await loadSessionConstructor();
   const session = new Session(svgMarkup, {
@@ -97,7 +127,19 @@ async function convertSvgTextToPaths(svgMarkup: string) {
   });
 
   try {
-    await session.replaceAll();
+    const stats = await session.replaceAll();
+    const failedFamilies = getFailedRequiredFontFamilies(stats);
+
+    if (failedFamilies.length > 0) {
+      // FontFactory caches the null result of a failed font fetch/parse.
+      // Drop the shared cache so an immediate retry fetches the font again.
+      sharedFontCache = undefined;
+      throw new ToaruExportError(
+        `Failed to load required font: ${failedFamilies.join(", ")}.`,
+        "font-load-failed",
+      );
+    }
+
     return session.getSvgString();
   } finally {
     session.destroy();
@@ -204,8 +246,9 @@ export async function exportToaruImage(
       : null;
 
   if (options.destination === "new-tab" && !popup) {
-    throw new Error(
+    throw new ToaruExportError(
       "A new tab could not be opened. Please allow popups for this site.",
+      "popup-blocked",
     );
   }
 

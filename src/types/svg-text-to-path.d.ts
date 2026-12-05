@@ -16,9 +16,24 @@ declare module "svg-text-to-path/entries/browser-fontkit" {
     noFontAction?: string;
   }
 
+  export interface SvgTextToPathStatError {
+    family: string;
+    variant: SvgTextToPathFontSource;
+  }
+
+  export interface SvgTextToPathStat {
+    total: number;
+    replaced: number;
+    used: unknown[];
+    skipped: number;
+    missed: string[];
+    warnings: unknown[];
+    errors: SvgTextToPathStatError[];
+  }
+
   class Session {
     constructor(svg: string | SVGSVGElement, options?: SvgTextToPathOptions);
-    replaceAll(selector?: string): Promise<unknown>;
+    replaceAll(selector?: string): Promise<SvgTextToPathStat>;
     getSvgString(): string;
     createCache(duration?: number): SvgTextToPathCache;
     destroy(): void;

@@ -21,7 +21,11 @@ import {
 import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Slider } from "~/components/ui/slider";
-import { exportToaruImage, type ExportDestination } from "~/lib/export-image";
+import {
+  exportToaruImage,
+  isPopupBlockedError,
+  type ExportDestination,
+} from "~/lib/export-image";
 import { Direction, FormSchema, Format, Preset } from "./form-schema";
 import { Trans, useTranslation } from "react-i18next";
 
@@ -90,7 +94,9 @@ export const Generator = () => {
       })
         .catch((error: unknown) => {
           console.error("Failed to export image", error);
-          setExportError(t("Export failed"));
+          setExportError(
+            isPopupBlockedError(error) ? t("Popup blocked") : t("Export failed"),
+          );
         })
         .finally(() => {
           setIsExporting(false);
