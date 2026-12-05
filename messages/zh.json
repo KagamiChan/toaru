@@ -1,0 +1,23 @@
+{
+  "attribution": "本站基于{#generator}とあるgenerator{/generator}，灵感来自{#article}本の虫：とあるjavascriptの画像生成{/article}和{#sakura}とある櫻花の画像生成{/sakura}。",
+  "copyright": "由{#author}かかみ@アトリエにじか{/author}创作，以庆祝《とある》系列20周年。",
+  "connecting_to_misaka_network": "正在连接御坂网络",
+  "text": "文本",
+  "parameters": "参数",
+  "scale": "比例",
+  "download": "下载",
+  "exporting": "正在导出...",
+  "export_failed": "导出失败，请重试。",
+  "popup_blocked": "新标签页被浏览器拦截。请允许本站弹出窗口后重试。",
+  "open_in_new_tab": "在新标签页中打开",
+  "preset_kagaku": "科学",
+  "preset_majutsu": "魔术",
+  "preset_custom": "自定义",
+  "custom_gradient": "自定义渐变",
+  "preset": "预设",
+  "direction": "方向",
+  "horizontal": "水平",
+  "vertical": "垂直",
+  "format": "格式",
+  "optimization_warning": "生成的图片未经优化。为了获得最佳结果，考虑使用第三方优化工具，例如 {#provider/}。"
+}

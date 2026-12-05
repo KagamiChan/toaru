@@ -1,7 +1,4 @@
-"use client";
-
 import { forwardRef, useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Skeleton } from "~/components/ui/skeleton";
 import {
@@ -10,6 +7,7 @@ import {
   type ToaruLayout,
 } from "~/lib/glyph-layout";
 import { resolveToaruColors, type ToaruConfig } from "~/lib/toaru-options";
+import { m } from "~/paraglide/messages.js";
 
 export interface ToaruPreviewProps {
   config: ToaruConfig;
@@ -39,15 +37,13 @@ function renderGlyphs(
 }
 
 function PreviewSkeleton({ layout }: { layout: ToaruLayout }) {
-  const { t } = useTranslation();
-
   return (
     <div className="w-full" style={{ maxWidth: layout.width }}>
       <Skeleton
         className="flex w-full items-center justify-center"
         style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
       >
-        {t("Connecting to Misaka network")}
+        {m.connecting_to_misaka_network()}
       </Skeleton>
     </div>
   );
