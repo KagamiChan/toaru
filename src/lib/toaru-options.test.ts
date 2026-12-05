@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   Preset,
+  SERIES_TEMPLATES,
   TOARU_PRESET_COLORS,
   resolveToaruColors,
+  resolveToaruGradientStops,
 } from "./toaru-options";
 
 describe("resolveToaruColors", () => {
@@ -21,10 +23,28 @@ describe("resolveToaruColors", () => {
     ]);
   });
 
+  it("resolves multi-stop gradients for Item and two-stop gradients for others", () => {
+    expect(
+      resolveToaruGradientStops(Preset.Item, "#000000", "#ffffff"),
+    ).toHaveLength(4);
+    expect(
+      resolveToaruGradientStops(Preset.Accelerator, "#000000", "#ffffff"),
+    ).toHaveLength(2);
+    expect(
+      resolveToaruGradientStops(Preset.MentalOut, "#000000", "#ffffff"),
+    ).toHaveLength(2);
+  });
+
   it("keeps the custom colors", () => {
     expect(resolveToaruColors(Preset.Custom, "#123456", "#abcdef")).toEqual([
       "#123456",
       "#abcdef",
     ]);
+  });
+
+  it("places the highlight box on the fourth glyph for Item template", () => {
+    const item = SERIES_TEMPLATES.find((t) => t.id === Preset.Item);
+    expect(item?.box).toBe("3");
+    expect(item?.text.railgun).toBe("少女共棲");
   });
 });

@@ -1,4 +1,4 @@
-import { GlobeIcon } from "@radix-ui/react-icons";
+import { Globe } from "lucide-react";
 import { useCallback } from "react";
 
 import { useGeneratorState } from "~/components/generator-state";
@@ -37,11 +37,15 @@ export const LanguageSelect = () => {
 
   return (
     <Select onValueChange={handleChange} value={currentLocale}>
-      <SelectTrigger className="w-[10em]" aria-label={m.language()}>
-        <GlobeIcon />
+      <SelectTrigger
+        size="sm"
+        className="w-[8.5rem] bg-white/80 font-medium"
+        aria-label={m.language()}
+      >
+        <Globe className="size-3.5 text-muted-foreground" />
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent align="end">
         {locales.map((locale) => (
           <SelectItem key={locale} value={locale}>
             {LOCALE_LABELS[locale]}

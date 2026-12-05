@@ -118,6 +118,24 @@ describe("stringifyGeneratorSearch", () => {
     ).toBe("?no=true");
   });
 
+  it("round-trips new presets and highlight box positions", () => {
+    const query = stringifyGeneratorSearch({
+      ...GENERATOR_DEFAULTS,
+      preset: "item",
+      box: "3",
+    });
+    expect(query).toBe("?preset=item&box=3");
+    const parsed = generatorSearchSchema.parse(parseGeneratorSearch(query));
+    expect(parsed.preset).toBe("item");
+    expect(parsed.box).toBe("3");
+
+    const hiddenBox = generatorSearchSchema.parse(
+      parseGeneratorSearch("?preset=accelerator&box=none"),
+    );
+    expect(hiddenBox.preset).toBe("accelerator");
+    expect(hiddenBox.box).toBe("none");
+  });
+
   it("keeps non-default custom colors", () => {
     expect(
       stringifyGeneratorSearch({

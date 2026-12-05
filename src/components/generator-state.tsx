@@ -18,6 +18,7 @@ import {
   type GeneratorSearch,
   type TextField,
 } from "~/lib/generator-schema";
+import { type SeriesTemplate } from "~/lib/toaru-options";
 import { setLocale, type Locale } from "~/paraglide/runtime.js";
 
 const TEXT_COMMIT_DELAY_MS = 300;
@@ -27,6 +28,8 @@ type TextValues = Record<TextField, string>;
 export type SearchOptionKey =
   | "preset"
   | "direction"
+  | "layout"
+  | "box"
   | "format"
   | "scale"
   | "startColor"
@@ -42,6 +45,7 @@ interface GeneratorStateValue {
     key: Key,
     value: GeneratorSearch[Key],
   ) => void;
+  applyTemplate: (template: SeriesTemplate) => void;
   beginTextComposition: () => void;
   endTextComposition: () => void;
   flushText: () => Promise<void>;
@@ -166,6 +170,27 @@ export function GeneratorStateProvider({ children }: { children: ReactNode }) {
     [applySearch],
   );
 
+  const applyTemplate = useCallback(
+    (template: SeriesTemplate) => {
+      clearTextTimer(textTimerRef);
+      isComposingRef.current = false;
+
+      const nextText: TextValues = { ...template.text };
+      textRef.current = nextText;
+      setText(nextText);
+
+      const nextSearch = generatorSearchSchema.parse({
+        ...searchRef.current,
+        ...nextText,
+        preset: template.preset,
+        layout: template.layout,
+        box: template.box,
+      });
+      applySearch(nextSearch);
+    },
+    [applySearch],
+  );
+
   const flushText = useCallback(async () => {
     clearTextTimer(textTimerRef);
     const nextSearch = generatorSearchSchema.parse({
@@ -217,6 +242,7 @@ export function GeneratorStateProvider({ children }: { children: ReactNode }) {
       effective,
       setTextField,
       setSearchOption,
+      applyTemplate,
       beginTextComposition,
       endTextComposition,
       flushText,
@@ -230,6 +256,7 @@ export function GeneratorStateProvider({ children }: { children: ReactNode }) {
       effective,
       setTextField,
       setSearchOption,
+      applyTemplate,
       beginTextComposition,
       endTextComposition,
       flushText,

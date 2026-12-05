@@ -18,22 +18,18 @@ describe("getToaruLayout", () => {
     expect(getToaruLayout(Direction.Vertical)).toBe(verticalLayout);
     expect(verticalLayout.width).toBe(300);
     expect(verticalLayout.height).toBe(640);
-    expect(verticalLayout.subtitle.transform).toBe("rotate(90 15 310)");
-    expect(verticalLayout.subtitle.letterSpacing).toBe("0.5em");
+    expect(verticalLayout.subtitle.transform).toBe("rotate(90 15 300)");
+    expect(verticalLayout.subtitle.letterSpacing).toBe("0.45em");
   });
 
-  it("keeps the expected glyph positions for both directions", () => {
+  it("returns distinct official proportions per series layout style", () => {
     expect(horizontalLayout.glyphs.railgun).toHaveLength(4);
     expect(verticalLayout.glyphs.railgun).toHaveLength(4);
-    expect(horizontalLayout.glyphs.toaru[0]).toMatchObject({
-      x: 0,
-      y: 120,
-      fontSize: 140,
-    });
-    expect(verticalLayout.glyphs.toaru[0]).toMatchObject({
-      x: 150,
-      y: 115,
-      fontSize: 140,
-    });
+    expect(getToaruLayout(Direction.Horizontal, "item").glyphs.railgun[0]!.fontSize).toBeGreaterThan(
+      getToaruLayout(Direction.Horizontal, "railgun").glyphs.railgun[0]!.fontSize,
+    );
+    expect(getToaruLayout(Direction.Horizontal, "accelerator").subtitle.fontSize).toBeLessThan(
+      getToaruLayout(Direction.Horizontal, "item").subtitle.fontSize,
+    );
   });
 });
