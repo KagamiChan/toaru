@@ -1,0 +1,23 @@
+{
+  "attribution": "このサイトは{#generator}とあるgenerator{/generator}に基づいており、{#article}本の虫: とあるjavascriptの画像生成{/article}と{#sakura}とある櫻花の画像生成{/sakura}に触発されています。",
+  "copyright": "{#author}かかみ@アトリエにじか{/author}によって作成され、とあるシリーズの20周年を祝っています。",
+  "connecting_to_misaka_network": "ミサカネットワークに接続中",
+  "text": "テキスト",
+  "parameters": "パラメータ",
+  "scale": "スケール",
+  "download": "ダウンロード",
+  "exporting": "エクスポート中...",
+  "export_failed": "エクスポートに失敗しました。もう一度お試しください。",
+  "popup_blocked": "新しいタブがブロックされました。このサイトのポップアップを許可して、もう一度お試しください。",
+  "open_in_new_tab": "新しいタブで開く",
+  "preset_kagaku": "科学",
+  "preset_majutsu": "魔術",
+  "preset_custom": "カスタム",
+  "custom_gradient": "カスタムグラデーション",
+  "preset": "プリセット",
+  "direction": "方向",
+  "horizontal": "水平",
+  "vertical": "垂直",
+  "format": "フォーマット",
+  "optimization_warning": "生成された画像は最適化されていません。最良の結果を得るために、第三者の最適化ツールの使用を検討してください。例：{#provider/}。"
+}

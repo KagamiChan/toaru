@@ -1,11 +1,9 @@
-"use client";
-
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DownloadIcon, OpenInNewWindowIcon } from "@radix-ui/react-icons";
-import { useForm } from "react-hook-form";
-import { type z } from "zod";
+import { ParaglideMessage } from "@inlang/paraglide-js-react";
 import { useCallback, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
 
 import { ToaruPreview } from "~/components/toaru-preview";
 import { Badge } from "~/components/ui/badge";
@@ -22,49 +20,50 @@ import { Input } from "~/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "~/components/ui/radio-group";
 import { Slider } from "~/components/ui/slider";
 import {
+  GENERATOR_DEFAULTS,
+  FormSchema,
+  TEXT_DEFAULTS,
+  TEXT_FIELDS,
+  type GeneratorFormValues,
+  type TextField,
+} from "~/lib/generator-form";
+import {
   exportToaruImage,
   isPopupBlockedError,
   type ExportDestination,
 } from "~/lib/export-image";
-import { Direction, FormSchema, Format, Preset } from "./form-schema";
-import { Trans, useTranslation } from "react-i18next";
+import { Direction, Format, Preset } from "~/lib/toaru-options";
+import { m } from "~/paraglide/messages.js";
 
-const colorLabel = {
-  [Preset.Kagaku]: "Kagaku",
-  [Preset.Majutsu]: "Majutsu",
-  [Preset.Custom]: "Custom",
-};
-
-const directionLabel = {
-  [Direction.Horizontal]: "Horizontal",
-  [Direction.Vertical]: "Vertical",
-};
-
-const stringDefaults = {
-  toaru: "とある",
-  kagaku: "科学",
-  no: "の",
-  railgun: "超電磁砲",
-  nato: "レールガン",
-};
-
-const formatLabel = {
+const FORMAT_LABELS: Record<Format, string> = {
   [Format.PNG]: "PNG",
   [Format.SVG]: "SVG",
 };
 
-export const Generator = () => {
-  const form = useForm<z.infer<typeof FormSchema>>({
+function presetLabel(preset: Preset) {
+  switch (preset) {
+    case Preset.Kagaku:
+      return m.preset_kagaku();
+    case Preset.Majutsu:
+      return m.preset_majutsu();
+    case Preset.Custom:
+      return m.preset_custom();
+  }
+}
+
+function directionLabel(direction: Direction) {
+  switch (direction) {
+    case Direction.Horizontal:
+      return m.horizontal();
+    case Direction.Vertical:
+      return m.vertical();
+  }
+}
+
+export const GeneratorControls = () => {
+  const form = useForm<GeneratorFormValues>({
     resolver: zodResolver(FormSchema),
-    defaultValues: {
-      preset: Preset.Kagaku,
-      direction: Direction.Horizontal,
-      format: Format.PNG,
-      scale: 1,
-      startColor: "#00428D",
-      stopColor: "#EB7334",
-      ...stringDefaults,
-    },
+    defaultValues: GENERATOR_DEFAULTS,
   });
 
   const [parent] = useAutoAnimate();
@@ -73,14 +72,13 @@ export const Generator = () => {
   const [isExporting, setIsExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const { t } = useTranslation();
   const values = form.watch();
 
   const handleExport = useCallback(
     (destination: ExportDestination) => {
       const svg = svgRef.current;
       if (!svg) {
-        setExportError(t("Export failed"));
+        setExportError(m.export_failed());
         return;
       }
 
@@ -95,15 +93,32 @@ export const Generator = () => {
         .catch((error: unknown) => {
           console.error("Failed to export image", error);
           setExportError(
-            isPopupBlockedError(error) ? t("Popup blocked") : t("Export failed"),
+            isPopupBlockedError(error) ? m.popup_blocked() : m.export_failed(),
           );
         })
         .finally(() => {
           setIsExporting(false);
         });
     },
-    [t, values.format, values.scale],
+    [values.format, values.scale],
   );
+
+  const optimizationLink =
+    values.format === Format.PNG
+      ? { href: "https://tinypng.com/", label: "TinyPNG" }
+      : { href: "https://jakearchibald.github.io/svgomg/", label: "SVGOMG" };
+
+  const optimizationMarkup = {
+    provider: () => (
+      <a
+        href={optimizationLink.href}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {optimizationLink.label}
+      </a>
+    ),
+  };
 
   return (
     <Form {...form}>
@@ -124,42 +139,29 @@ export const Generator = () => {
       />
       <Card className="sticky bottom-0">
         <CardHeader>
-          <CardTitle>{t("Parameters")}</CardTitle>
+          <CardTitle>{m.parameters()}</CardTitle>
         </CardHeader>
         <CardContent>
           <form
-            onSubmit={(ev) => ev.preventDefault()}
+            onSubmit={(event) => event.preventDefault()}
             className="flex flex-col space-y-4"
             ref={parent}
           >
             <FormItem>
-              <FormLabel>{t('Text')}</FormLabel>
+              <FormLabel>{m.text()}</FormLabel>
               <div className="flex space-x-4">
-                {["toaru", "kagaku", "no", "railgun", "nato"].map((name) => (
+                {TEXT_FIELDS.map((name: TextField) => (
                   <FormField
                     key={name}
                     control={form.control}
-                    name={
-                      name as "toaru" | "kagaku" | "no" | "railgun" | "nato"
-                    }
+                    name={name}
                     render={({ field }) => (
                       <>
                         <FormControl>
                           <Input {...field} list={name} />
                         </FormControl>
                         <datalist id={name}>
-                          <option
-                            value={
-                              stringDefaults[
-                                name as
-                                  | "toaru"
-                                  | "kagaku"
-                                  | "no"
-                                  | "railgun"
-                                  | "nato"
-                              ]
-                            }
-                          />
+                          <option value={TEXT_DEFAULTS[name]} />
                         </datalist>
                       </>
                     )}
@@ -172,11 +174,11 @@ export const Generator = () => {
               name="preset"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("Preset")}</FormLabel>
+                  <FormLabel>{m.preset()}</FormLabel>
                   <FormControl>
                     <RadioGroup
+                      value={field.value}
                       onValueChange={field.onChange}
-                      defaultValue={field.value}
                       className="flex space-x-2"
                     >
                       {Object.values(Preset).map((preset) => (
@@ -185,9 +187,9 @@ export const Generator = () => {
                           className="flex items-center space-x-1 space-y-0"
                         >
                           <FormControl>
-                            <RadioGroupItem value={preset}></RadioGroupItem>
+                            <RadioGroupItem value={preset} />
                           </FormControl>
-                          <FormLabel>{t(colorLabel[preset])}</FormLabel>
+                          <FormLabel>{presetLabel(preset)}</FormLabel>
                         </FormItem>
                       ))}
                     </RadioGroup>
@@ -195,15 +197,15 @@ export const Generator = () => {
                 </FormItem>
               )}
             />
-            {form.watch("preset") === Preset.Custom && (
+            {values.preset === Preset.Custom && (
               <FormItem>
-                <FormLabel>{t('Custom gradient')}</FormLabel>
+                <FormLabel>{m.custom_gradient()}</FormLabel>
                 <div className="flex space-x-4 space-y-0">
-                  {["startColor", "stopColor"].map((name) => (
+                  {(["startColor", "stopColor"] as const).map((name) => (
                     <FormItem key={name} className="w-16">
                       <FormField
                         control={form.control}
-                        name={name as "startColor" | "stopColor"}
+                        name={name}
                         render={({ field }) => (
                           <FormControl>
                             <Input {...field} type="color" />
@@ -220,11 +222,11 @@ export const Generator = () => {
               name="direction"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("Direction")}</FormLabel>
+                  <FormLabel>{m.direction()}</FormLabel>
                   <FormControl>
                     <RadioGroup
+                      value={field.value}
                       onValueChange={field.onChange}
-                      defaultValue={field.value}
                       className="flex space-x-2"
                     >
                       {Object.values(Direction).map((direction) => (
@@ -233,9 +235,9 @@ export const Generator = () => {
                           className="flex items-center space-x-1 space-y-0"
                         >
                           <FormControl>
-                            <RadioGroupItem value={direction}></RadioGroupItem>
+                            <RadioGroupItem value={direction} />
                           </FormControl>
-                          <FormLabel>{t(directionLabel[direction])}</FormLabel>
+                          <FormLabel>{directionLabel(direction)}</FormLabel>
                         </FormItem>
                       ))}
                     </RadioGroup>
@@ -245,18 +247,22 @@ export const Generator = () => {
             />
 
             <FormItem>
-              <FormLabel>{t("Scale")}</FormLabel>
+              <FormLabel>{m.scale()}</FormLabel>
 
               <div className="flex space-x-4">
-                <Badge variant="secondary">{form.watch("scale")}</Badge>
+                <Badge variant="secondary">{values.scale}</Badge>
                 <FormField
                   control={form.control}
-                  name={"scale"}
+                  name="scale"
                   render={({ field }) => (
                     <FormControl>
                       <Slider
-                        defaultValue={[field.value]}
-                        onValueChange={([v]) => field.onChange(v)}
+                        value={[field.value]}
+                        onValueChange={([value]) => {
+                          if (typeof value === "number") {
+                            field.onChange(value);
+                          }
+                        }}
                         min={0.1}
                         max={4}
                         step={0.1}
@@ -271,11 +277,11 @@ export const Generator = () => {
               name="format"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{t("Format")}</FormLabel>
+                  <FormLabel>{m.format()}</FormLabel>
                   <FormControl>
                     <RadioGroup
+                      value={field.value}
                       onValueChange={field.onChange}
-                      defaultValue={field.value}
                       className="flex space-x-2"
                     >
                       {Object.values(Format).map((format) => (
@@ -284,9 +290,9 @@ export const Generator = () => {
                           className="flex items-center space-x-1 space-y-0"
                         >
                           <FormControl>
-                            <RadioGroupItem value={format}></RadioGroupItem>
+                            <RadioGroupItem value={format} />
                           </FormControl>
-                          <FormLabel>{formatLabel[format]}</FormLabel>
+                          <FormLabel>{FORMAT_LABELS[format]}</FormLabel>
                         </FormItem>
                       ))}
                     </RadioGroup>
@@ -296,22 +302,22 @@ export const Generator = () => {
             />
             <Button
               disabled={!isPreviewReady || isExporting}
-              onClick={(ev) => {
-                ev.preventDefault();
+              onClick={(event) => {
+                event.preventDefault();
                 handleExport("download");
               }}
             >
-              {isExporting ? t("Exporting") : t("Download")} <DownloadIcon />
+              {isExporting ? m.exporting() : m.download()} <DownloadIcon />
             </Button>
             <Button
               variant="secondary"
               disabled={!isPreviewReady || isExporting}
-              onClick={(ev) => {
-                ev.preventDefault();
+              onClick={(event) => {
+                event.preventDefault();
                 handleExport("new-tab");
               }}
             >
-              {t("Open in new tab")} <OpenInNewWindowIcon />
+              {m.open_in_new_tab()} <OpenInNewWindowIcon />
             </Button>
             {exportError && (
               <p role="alert" className="text-sm text-destructive">
@@ -323,24 +329,11 @@ export const Generator = () => {
       </Card>
       <div className="mt-4">
         <p>
-          <Trans
-            i18nKey="optimizationWarning"
-          >
-            Generated images are not optimized. For best results, consider using
-            3rd party optimization tools, e.g.{" "}
-            {form.watch("format") === Format.PNG ? (
-              <a href="https://tinypng.com/" target="_blank">
-                {// @ts-expect-error special interpolation
-                { provider: "TinyPNG" }}
-              </a>
-            ) : (
-              <a href="https://jakearchibald.github.io/svgomg/" target="_blank">
-                {// @ts-expect-error special interpolation
-                { provider: "SVGOMG" }}
-              </a>
-            )}
-            .
-          </Trans>
+          <ParaglideMessage
+            message={m.optimization_warning}
+            inputs={{}}
+            markup={optimizationMarkup}
+          />
         </p>
       </div>
     </Form>

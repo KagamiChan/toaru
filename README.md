@@ -1,29 +1,139 @@
-# Create T3 App
+# Toaru Image Generator
 
-This is a [T3 Stack](https://create.t3.gg/) project bootstrapped with `create-t3-app`.
+A Toaru-style image generator built with TanStack Start on Vite and deployed to Cloudflare Workers. UI copy is managed with Paraglide JS, and styling uses Tailwind CSS v4.
 
-## What's next? How do I make an app with this?
+## Stack
 
-We try to keep this project as simple as possible, so you can start with just the scaffolding we set up for you, and add additional things later when they become necessary.
+- TanStack Start + TanStack Router
+- Vite 8 + `@cloudflare/vite-plugin`
+- Cloudflare Workers + Workers static assets
+- Paraglide JS (`en`, `zh`, `ja`, `fr`)
+- Tailwind CSS v4
+- React 19
+- TypeScript strict mode + ESLint 9 flat config
 
-If you are not familiar with the different technologies used in this project, please refer to the respective docs. If you still are in the wind, please join our [Discord](https://t3.gg/discord) and ask for help.
+## Requirements
 
-- [Next.js](https://nextjs.org)
-- [NextAuth.js](https://next-auth.js.org)
-- [Prisma](https://prisma.io)
-- [Drizzle](https://orm.drizzle.team)
-- [Tailwind CSS](https://tailwindcss.com)
-- [tRPC](https://trpc.io)
+- Node.js 24 LTS
+- pnpm 9.15.9 (pinned in `packageManager`)
 
-## Learn More
+Node 24 LTS is the supported runtime for contributors. Vite 8 accepts Node `^20.19.0 || >=22.12.0`, but the locked Wrangler and TanStack Start versions require Node `>=22.12.0`, and Vitest supports the current LTS lines. Use Node 24 LTS to match CI and production tooling.
 
-To learn more about the [T3 Stack](https://create.t3.gg/), take a look at the following resources:
+## Setup
 
-- [Documentation](https://create.t3.gg/)
-- [Learn the T3 Stack](https://create.t3.gg/en/faq#what-learning-resources-are-currently-available) — Check out these awesome tutorials
+```bash
+pnpm install
+```
 
-You can check out the [create-t3-app GitHub repository](https://github.com/t3-oss/create-t3-app) — your feedback and contributions are welcome!
+## Local development
 
-## How do I deploy this?
+```bash
+pnpm dev
+```
 
-Follow our deployment guides for [Vercel](https://create.t3.gg/en/deployment/vercel), [Netlify](https://create.t3.gg/en/deployment/netlify) and [Docker](https://create.t3.gg/en/deployment/docker) for more information.
+The Cloudflare Vite plugin runs the app with a local Workers runtime, so SSR, routing, and static assets behave like the production deployment while developing.
+
+## Checks
+
+These commands work from a fresh clone after `pnpm install`:
+
+```bash
+pnpm typecheck   # recompiles Paraglide, then runs tsc --noEmit
+pnpm lint        # recompiles Paraglide, then runs ESLint
+pnpm test
+```
+
+`src/routeTree.gen.ts` is committed so typechecking works before the first build. `src/paraglide` is generated and ignored by git; `typecheck`, `lint`, and the Vite plugins regenerate it. The standalone `pnpm lint` command therefore works from a clean install without a previously generated `src/paraglide`.
+
+## Production build and local preview
+
+```bash
+pnpm build
+pnpm preview
+```
+
+`pnpm preview` serves the production build through the local Workers runtime. Run `pnpm build` first; the preview command does not build automatically.
+
+## Deploy
+
+Authenticate Wrangler once, then deploy:
+
+```bash
+pnpm exec wrangler login
+pnpm run deploy
+```
+
+`deploy` runs `pnpm build && wrangler deploy`. The Cloudflare Vite plugin writes `.wrangler/deploy/config.json` and a generated Worker config under `dist/server`, so do not pass `--config wrangler.jsonc` to Wrangler. Passing it bypasses the built server entry and the deployment fails.
+
+Validate the generated deployment configuration without publishing:
+
+```bash
+pnpm build
+pnpm exec wrangler deploy --dry-run
+```
+
+## Locale routing
+
+Locale precedence is:
+
+1. Explicit URL prefix (`/en`, `/zh`, `/ja`, `/fr`)
+2. `NEXT_LOCALE` cookie
+3. `Accept-Language`
+4. `en` (base locale)
+
+Behavior:
+
+- `/` negotiates from the cookie, then `Accept-Language`, then `en`, and redirects with `307` to the localized URL. The query string is preserved.
+- `/en` is an explicit English URL. It stays English even when `NEXT_LOCALE` or `Accept-Language` points at another locale.
+- `/zh`, `/ja`, and `/fr` take precedence over cookies and `Accept-Language`.
+- Trailing slashes are canonicalized away (`/fr/` redirects to `/fr`).
+- Language switching uses Paraglide's `setLocale()`, preserves the current query string, and stores the selection in `NEXT_LOCALE`. The cookie name matches the previous Next.js implementation so existing visitors keep their preference.
+
+`src/server.ts` connects `paraglideMiddleware` to the TanStack Start server entry. TanStack Router owns URL localization through its `rewrite` options, so the middleware receives the original `Request` to avoid redirect loops.
+
+## Paraglide configuration
+
+`project.inlang/paraglide.config.js` is the single source of truth. The Vite plugin (`pnpm dev`, `pnpm build`) and the CLI (`pnpm paraglide`, `pnpm typecheck`, `pnpm lint`) both load it.
+
+- Output: `src/paraglide` (ignored by git)
+- Output structure: `message-modules`
+- Cookie: `NEXT_LOCALE`
+- Strategy: `url` → `cookie` → `preferredLanguage` → `baseLocale`
+- URL patterns: every locale uses a prefix
+
+A clean `pnpm typecheck` or `pnpm lint` compiles Paraglide with the CLI first. `vite build` compiles through the Vite plugin. The locale configuration (cookie name, strategy, URL patterns, trailing-slash policy) is identical in both paths; only the bundler-specific `isServer` and `isDevelopment` expressions differ.
+
+## Static assets and caching
+
+Files in `public/` are served as Workers static assets.
+
+- `public/_headers` gives the unchanged font paths revalidatable caching:
+  - `/NotoSerifJP-Bold.otf`
+  - `/NotoSansJP-SemiBold.ttf`
+  - `Cache-Control: public, max-age=86400, stale-while-revalidate=604800`
+- Hashed `/assets/*` files use Cloudflare's default revalidation behavior.
+- `wrangler.jsonc` sets `assets.html_handling: "none"` so `googlebe5c571bd9e149ee.html` and other static HTML files are served at their exact paths instead of being redirected to extensionless URLs.
+- `favicon.svg`, `favicon.png`, and `og.png` are served from `public/` as before.
+
+## Cloudflare deployment target
+
+This repository builds a Cloudflare Worker from `wrangler.jsonc` and `src/server.ts`; it does not build a Cloudflare Pages project. The existing Cloudflare Pages project is an external GitHub integration that uses the legacy `next-on-pages` build. It is not configured by this repository and currently fails with `NEXT_NO_VERSION` because the Next.js build output is no longer produced. Do not use that Pages project for this branch; retire or reconfigure it separately.
+
+For a Cloudflare Workers build, use the repository root and these commands:
+
+- Install command: `pnpm install --frozen-lockfile`
+- Build command: `pnpm build`
+- Deploy command: `pnpm exec wrangler deploy`
+
+Do not pass `--config wrangler.jsonc` to Wrangler; the Cloudflare Vite plugin generates the deployment config. The same build is used for local CLI deployment via `pnpm run deploy`.
+
+## Scope
+
+This branch covers the framework migration, locale routing, and preserving the existing generator controls, preview, and export behavior. The following remain for PR3:
+
+- Sharing generator state through URL search params
+- Copying share links and resetting the form
+- Copying generated images to the clipboard
+- Removing React Hook Form in favor of URL state
+
+No repository or Cloudflare settings are changed by this branch.

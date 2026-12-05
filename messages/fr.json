@@ -1,0 +1,23 @@
+{
+  "attribution": "Ce site est basé sur {#generator}とあるgenerator{/generator}, et s'inspire de {#article}本の虫: とあるjavascriptの画像生成{/article} et de {#sakura}とある櫻花の画像生成{/sakura}.",
+  "copyright": "Créé avec ♥ par {#author}かかみ@アトリエにじか{/author}, pour célébrer le 20ème anniversaire de la série Toaru.",
+  "connecting_to_misaka_network": "Connexion au réseau Misaka",
+  "text": "Texte",
+  "parameters": "Paramètres",
+  "scale": "Échelle",
+  "download": "Télécharger",
+  "exporting": "Exportation...",
+  "export_failed": "L'exportation a échoué. Veuillez réessayer.",
+  "popup_blocked": "Le nouvel onglet a été bloqué. Autorisez les pop-ups pour ce site, puis réessayez.",
+  "open_in_new_tab": "Ouvrir dans un nouvel onglet",
+  "preset_kagaku": "Kagaku",
+  "preset_majutsu": "Majutsu",
+  "preset_custom": "Personnalisé",
+  "custom_gradient": "Dégradé personnalisé",
+  "preset": "Prédéfini",
+  "direction": "Direction",
+  "horizontal": "Horizontal",
+  "vertical": "Vertical",
+  "format": "Format",
+  "optimization_warning": "Les images générées ne sont pas optimisées. Pour de meilleurs résultats, envisagez d'utiliser des outils d'optimisation tiers, par ex. {#provider/}."
+}
